@@ -13,6 +13,7 @@ namespace ACMESharp.ACME
     public static class ChallengeDecoderExtManager
     {
         private static Config _config;
+        private static string _extFingerprint;
 
         public static IEnumerable<NamedInfo<IChallengeDecoderProviderInfo>> GetProviderInfos()
         {
@@ -41,16 +42,20 @@ namespace ACMESharp.ACME
         /// </summary>
         public static void Reload()
         {
+            var fingerprint = ExtCommon.GetExtConfigFingerprint();
             _config = ExtCommon.ReloadExtConfig<Config>(_config);
+            _extFingerprint = fingerprint;
         }
 
         static void AssertInit()
         {
-            if (_config == null)
+            if (_config == null
+                    || ExtCommon.ExtConfigChangedSince(_extFingerprint))
             {
                 lock (typeof(Config))
                 {
-                    if (_config == null)
+                    if (_config == null
+                            || ExtCommon.ExtConfigChangedSince(_extFingerprint))
                     {
                         Reload();
                     }

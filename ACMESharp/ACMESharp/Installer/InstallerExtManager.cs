@@ -14,6 +14,7 @@ namespace ACMESharp.Installer
     public static class InstallerExtManager
     {
         private static Config _config;
+        private static string _extFingerprint;
 
         public static IEnumerable<NamedInfo<IInstallerProviderInfo>> GetProviderInfos()
         {
@@ -48,16 +49,20 @@ namespace ACMESharp.Installer
         /// </summary>
         public static void Reload()
         {
+            var fingerprint = ExtCommon.GetExtConfigFingerprint();
             _config = ExtCommon.ReloadExtConfig<Config>(_config);
+            _extFingerprint = fingerprint;
         }
 
         static void AssertInit()
         {
-            if (_config == null)
+            if (_config == null
+                    || ExtCommon.ExtConfigChangedSince(_extFingerprint))
             {
                 lock (typeof(Config))
                 {
-                    if (_config == null)
+                    if (_config == null
+                            || ExtCommon.ExtConfigChangedSince(_extFingerprint))
                     {
                         Reload();
                     }

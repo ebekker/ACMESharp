@@ -194,6 +194,20 @@ The spec can be an exact version string or a `-like` pattern to be matched.
 	}
 }
 
+function Update-ExtensionProviders {
+<#
+.SYNOPSIS
+Reloads all ACMESharp provider registries in the current session so that
+newly enabled or disabled extension modules take effect immediately,
+without having to restart the PowerShell session.
+#>
+	[ACMESharp.ACME.ChallengeHandlerExtManager]::Reload()
+	[ACMESharp.ACME.ChallengeDecoderExtManager]::Reload()
+	[ACMESharp.Installer.InstallerExtManager]::Reload()
+	[ACMESharp.Vault.VaultExtManager]::Reload()
+	[ACMESharp.PKI.PkiToolExtManager]::Reload()
+}
+
 function Enable-ExtensionModule {
 <#
 .PARAMETER ModuleName
@@ -249,6 +263,10 @@ The spec can be an exact version string or a `-like` pattern to be matched.
 		Path = $deps.provMod.ModuleBase
 		Version = $deps.provMod.Version.ToString()
 	} | ConvertTo-Json > $deps.extPath
+
+	## Reload the provider registries so the newly enabled extension
+	## is discoverable in this session without restarting PowerShell
+	Update-ExtensionProviders
 }
 
 function Disable-ExtensionModule {
@@ -302,6 +320,10 @@ The spec can be an exact version string or a `-like` pattern to be matched.
 	}
 	Write-Output "Removing Extension Module installed at [$($deps.extPath)]"
 	Remove-Item -Confirm $deps.extPath
+
+	## Reload the provider registries so the disabled extension
+	## is no longer discoverable in this session
+	Update-ExtensionProviders
 }
 
 function Export-ExtensionAsMarkdown {

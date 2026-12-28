@@ -52,6 +52,83 @@ namespace ACMESharp.Ext
 					: Path.GetFullPath(x));
         }
 
+        /// <summary>
+        /// Computes a fingerprint of everything under the extension paths
+        /// that can affect provider discovery (extension link files and
+        /// extension assemblies). This allows a loaded provider registry
+        /// to detect that an extension module was enabled or disabled
+        /// after the registry was first initialized in this session, in
+        /// which case the registry is stale and needs to be reloaded
+        /// instead of requiring a restart of the host session.
+        /// </summary>
+        public static string GetExtConfigFingerprint()
+        {
+            try
+            {
+                var sb = new StringBuilder();
+
+                foreach (var extDir in GetExtPaths())
+                {
+                    sb.Append(extDir).Append(';');
+                    if (!Directory.Exists(extDir))
+                        continue;
+
+                    if (IncludeExtPathLinks)
+                    {
+                        foreach (var f in Directory.GetFiles(extDir, "*.extlnk")
+                                .OrderBy(_ => _, StringComparer.OrdinalIgnoreCase))
+                        {
+                            var fi = new FileInfo(f);
+                            sb.Append(fi.FullName).Append(':')
+                              .Append(fi.Length).Append(':')
+                              .Append(fi.LastWriteTimeUtc.Ticks).Append(';');
+                        }
+                    }
+
+                    foreach (var f in Directory.GetFiles(extDir, "*.dll")
+                            .OrderBy(_ => _, StringComparer.OrdinalIgnoreCase))
+                    {
+                        var fi = new FileInfo(f);
+                        sb.Append(fi.FullName).Append(':')
+                          .Append(fi.Length).Append(':')
+                          .Append(fi.LastWriteTimeUtc.Ticks).Append(';');
+                    }
+
+                    if (IncludeExtPathFolders)
+                    {
+                        foreach (var d in Directory.GetDirectories(extDir)
+                                .OrderBy(_ => _, StringComparer.OrdinalIgnoreCase))
+                        {
+                            sb.Append(d).Append(';');
+                            foreach (var f in Directory.GetFiles(d, "*.dll")
+                                    .OrderBy(_ => _, StringComparer.OrdinalIgnoreCase))
+                            {
+                                var fi = new FileInfo(f);
+                                sb.Append(fi.FullName).Append(':')
+                                  .Append(fi.Length).Append(':')
+                                  .Append(fi.LastWriteTimeUtc.Ticks).Append(';');
+                            }
+                        }
+                    }
+                }
+
+                return sb.ToString();
+            }
+            catch
+            {
+                // If the fingerprint cannot be computed, fall back to a
+                // stable empty value so callers do not reload in a loop.
+                return string.Empty;
+            }
+        }
+
+        public static bool ExtConfigChangedSince(string fingerprint)
+        {
+            return fingerprint != null
+                    && !string.Equals(fingerprint, GetExtConfigFingerprint(),
+                            StringComparison.Ordinal);
+        }
+
         public static TExtConfig ReloadExtConfig<TExtConfig>(TExtConfig existing) where TExtConfig : new()
         {
             if (existing != null)

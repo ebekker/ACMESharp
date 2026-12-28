@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using ACMESharp.ACME;
+using ACMESharp.Ext;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace ACMESharp
@@ -49,6 +51,64 @@ namespace ACMESharp
             Assert.AreEqual("manual", prov.Name);
             Assert.AreEqual(prov.Info.SupportedTypes,
                 ChallengeTypeKind.DNS | ChallengeTypeKind.HTTP);
+        }
+
+        [TestMethod]
+        public void TestExtConfigFingerprintChangesWhenExtLinkAdded()
+        {
+            var origPaths = ExtCommon.ExtensionPaths;
+            var tmpDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(tmpDir);
+            try
+            {
+                ExtCommon.ExtensionPaths = new[] { tmpDir };
+                var fpBefore = ExtCommon.GetExtConfigFingerprint();
+                Assert.IsFalse(ExtCommon.ExtConfigChangedSince(fpBefore));
+
+                var extLink = Path.Combine(tmpDir, "fake.extlnk");
+                File.WriteAllText(extLink, "{\"Path\":\"\"}");
+                Assert.IsTrue(ExtCommon.ExtConfigChangedSince(fpBefore));
+
+                File.Delete(extLink);
+                Assert.IsFalse(ExtCommon.ExtConfigChangedSince(fpBefore));
+            }
+            finally
+            {
+                ExtCommon.ExtensionPaths = origPaths;
+                Directory.Delete(tmpDir, true);
+                ChallengeHandlerExtManager.Reload();
+            }
+        }
+
+        [TestMethod]
+        public void TestProviderRegistryReloadsWhenExtLinkAdded()
+        {
+            var origPaths = ExtCommon.ExtensionPaths;
+            var tmpDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(tmpDir);
+            try
+            {
+                ExtCommon.ExtensionPaths = new[] { tmpDir };
+                ChallengeHandlerExtManager.Reload();
+                Assert.IsTrue(ChallengeHandlerExtManager.GetProviderInfos()
+                        .Any(_ => _.Name == "manual"));
+
+                // Simulates enabling an extension module in the same
+                // session: a new .extlnk appears after the registry
+                // was initialized, so the next access must reload it
+                // (and not keep serving the stale provider list).
+                var extLinkJson = "{\"Path\":\"" + tmpDir.Replace("\\", "\\\\") + "\"}";
+                File.WriteAllText(Path.Combine(tmpDir, "fake.extlnk"), extLinkJson);
+
+                Assert.IsTrue(ChallengeHandlerExtManager.GetProviderInfos()
+                        .Any(_ => _.Name == "manual"));
+            }
+            finally
+            {
+                ExtCommon.ExtensionPaths = origPaths;
+                Directory.Delete(tmpDir, true);
+                ChallengeHandlerExtManager.Reload();
+            }
         }
 
         [TestMethod]
